@@ -118,6 +118,8 @@ function App() {
   const [showMenu, setShowMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const [dailyCount, setDailyCount] = useState<number>(0);
+  const [showLimitForm, setShowLimitForm] = useState<boolean>(false);
+  const [limitPrefill, setLimitPrefill] = useState<string>('');
 
   // Auto-scroll to bottom when new messages are added
   useEffect(() => {
@@ -435,13 +437,8 @@ function App() {
     const current = loadDaily();
     if (current.count >= 10) {
       setCurrentPage('chat');
-      const limitMsg: Message = {
-        id: Date.now(),
-        text: "Daily limit reached. Please try again tomorrow or contact sales@hutechsolutions.com.",
-        isUser: false,
-        timestamp: new Date()
-      };
-      setMessages(prev => [...prev, limitMsg]);
+      setShowLimitForm(true);
+      setLimitPrefill(messageText);
       sendingRef.current = false;
       setIsLoading(false);
       return;
@@ -756,6 +753,13 @@ function App() {
           </div>
         )}
 
+        {showLimitForm && (
+          <LimitContactModal
+            prefillMessage={limitPrefill}
+            onClose={() => setShowLimitForm(false)}
+            dailyCount={dailyCount}
+          />
+        )}
       </div>
 
 
@@ -1636,8 +1640,169 @@ const BotMessage: React.FC<{
   );
 };
 
-// Inline contact form component used when daily limit is reached
-const InlineContactForm: React.FC = () => null;
+// Contact form modal shown after daily limit is reached
+const LimitContactModal: React.FC<{ prefillMessage: string; onClose: () => void; dailyCount: number; }> = ({ prefillMessage, onClose, dailyCount }) => {
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [company, setCompany] = useState('');
+  const [phone, setPhone] = useState('');
+  const [message, setMessage] = useState(prefillMessage ? `User question: ${prefillMessage}` : '');
+  const [captcha, setCaptcha] = useState('');
+  const [captchaInput, setCaptchaInput] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState(false);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  const randCode = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+    let out = '';
+    for (let i = 0; i < 5; i++) out += chars[Math.floor(Math.random() * chars.length)];
+    return out;
+  };
+
+  const drawCaptcha = useCallback((code: string) => {
+    try {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      const w = 120, h = 36;
+      canvas.width = w; canvas.height = h;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.font = '20px sans-serif';
+      ctx.fillStyle = '#111827';
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      // small random rotation and position per char
+      const sx = 12;
+      for (let i = 0; i < code.length; i++) {
+        const angle = (Math.random() - 0.5) * 0.4;
+        ctx.save();
+        ctx.translate(sx + i * 20, 24);
+        ctx.rotate(angle);
+        ctx.fillText(code[i], 0, 0);
+        ctx.restore();
+      }
+      // noise lines
+      ctx.strokeStyle = '#9ca3af';
+      ctx.beginPath();
+      ctx.moveTo(0, Math.random() * h);
+      ctx.lineTo(w, Math.random() * h);
+      ctx.stroke();
+    } catch {}
+  }, []);
+
+  const refreshCaptcha = useCallback(() => {
+    const code = randCode();
+    setCaptcha(code);
+    setCaptchaInput('');
+    drawCaptcha(code);
+  }, [drawCaptcha]);
+
+  useEffect(() => { refreshCaptcha(); }, [refreshCaptcha]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    if (!fullName.trim() || !email.trim() || !phone.trim()) {
+      setError('Please fill in required fields.');
+      return;
+    }
+    const emailOk = /.+@.+\..+/.test(email);
+    if (!emailOk) { setError('Please enter a valid email address.'); return; }
+    if (captchaInput.trim() !== captcha) { setError('Captcha does not match.'); return; }
+
+    const hook = resolveWebhook();
+    if (!hook) { setError('Missing webhook. Set REACT_APP_N8N_WEBHOOK or ?n8n=URL.'); return; }
+
+    setSubmitting(true);
+    try {
+      const payload = {
+        full_name: fullName,
+        email,
+        company,
+        phone,
+        message,
+        last_question: prefillMessage || null,
+        total_questions_today: dailyCount,
+        page_url: window.location.href,
+        timestamp: new Date().toISOString()
+      };
+      const res = await fetch(hook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      setSuccess(true);
+      setTimeout(() => { onClose(); }, 1400);
+    } catch (err) {
+      console.error('Webhook submit failed', err);
+      setError('Submission failed. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="share-modal-overlay" role="dialog" aria-modal="true">
+      <div className="share-card" style={{ maxWidth: 640 }}>
+        <div className="limit-contact-top">
+          <div className="limit-contact-title">Contact us</div>
+          <div className="limit-contact-row">
+            <span>sales@hutechsolutions.com</span>
+            <span>|</span>
+            <span>+91 8867487771</span>
+          </div>
+        </div>
+
+        {success ? (
+          <div className="limit-success">Thanks! We received your details. Our team will reach out within one business day.</div>
+        ) : (
+          <form className="limit-form" onSubmit={handleSubmit}>
+            <div className="limit-form-grid">
+              <div>
+                <label className="limit-label">Full name*</label>
+                <input className="limit-input" value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Your name" />
+              </div>
+              <div>
+                <label className="limit-label">Email*</label>
+                <input className="limit-input" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" />
+              </div>
+              <div>
+                <label className="limit-label">Company</label>
+                <input className="limit-input" value={company} onChange={e => setCompany(e.target.value)} placeholder="Company name" />
+              </div>
+              <div>
+                <label className="limit-label">Phone*</label>
+                <input className="limit-input" value={phone} onChange={e => setPhone(e.target.value)} placeholder="Phone number" />
+              </div>
+            </div>
+
+            <div>
+              <label className="limit-label">Message</label>
+              <textarea className="limit-textarea" rows={4} value={message} onChange={e => setMessage(e.target.value)} placeholder="How can we help?" />
+            </div>
+
+            <div className="limit-captcha-row">
+              <label className="limit-label">Enter the code below</label>
+              <div className="captcha-row-inline">
+                <button type="button" className="captcha-refresh" onClick={refreshCaptcha} aria-label="Refresh captcha">↻</button>
+                <canvas ref={canvasRef} className="captcha-canvas" width={120} height={36} />
+                <input className="limit-input small" value={captchaInput} onChange={e => setCaptchaInput(e.target.value)} placeholder="Enter code" />
+              </div>
+            </div>
+
+            {error && <div className="limit-error">{error}</div>}
+
+            <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
+              <button type="button" className="limit-submit" onClick={onClose} disabled={submitting}>Close</button>
+              <button type="submit" className="limit-submit" disabled={submitting}>{submitting ? 'Submitting…' : 'Submit'}</button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+};
 
 
 const RelatedContentCarousel: React.FC<{ items: RelatedContent[] }> = ({ items }) => {
