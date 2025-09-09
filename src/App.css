@@ -1807,6 +1807,9 @@ input:focus {
 .limit-contact-top { padding: 0.75rem 0.25rem 0.5rem; border-bottom: 1px solid #f3f4f6; }
 .limit-contact-title { font-weight: 600; color: #111827; margin-bottom: 0.25rem; }
 .limit-contact-row { display: flex; gap: 1rem; flex-wrap: wrap; color: #374151; font-size: 0.875rem; }
+/* Header layout when rendering inline */
+.limit-contact-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.limit-contact-info { display: flex; align-items: center; gap: 0.5rem; color: #374151; font-size: 0.875rem; }
 .limit-form { display: flex; flex-direction: column; gap: 0.75rem; padding-top: 0.75rem; }
 .limit-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
 .limit-label { display: block; font-size: 0.75rem; color: #6b7280; margin-bottom: 0.25rem; }
