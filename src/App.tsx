@@ -1719,7 +1719,7 @@ const ContactFormMessage: React.FC<{ lastQuestion: string; dailyCount: number; }
         company,
         phone,
         message,
-        last_question: prefillMessage || null,
+        last_question: lastQuestion || null,
         total_questions_today: dailyCount,
         page_url: window.location.href,
         timestamp: new Date().toISOString()
