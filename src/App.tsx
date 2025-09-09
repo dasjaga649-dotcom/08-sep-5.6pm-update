@@ -1715,16 +1715,14 @@ const ContactFormMessage: React.FC<{ lastQuestion: string; dailyCount: number; }
 
     setSubmitting(true);
     try {
+      const phoneDigits = phone.replace(/\D/g, '');
       const payload = {
-        full_name: fullName,
+        subject: "📩 New Contact Form Submission",
+        name: fullName,
         email,
         company,
-        phone: phone.replace(/\D/g, ''),
-        message,
-        last_question: lastQuestion || null,
-        total_questions_today: dailyCount,
-        page_url: window.location.href,
-        timestamp: new Date().toISOString()
+        mobile: phoneDigits,
+        message
       };
       const res = await fetch(hook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
