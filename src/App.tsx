@@ -1640,7 +1640,7 @@ const ContactFormMessage: React.FC<{ lastQuestion: string; dailyCount: number; }
   const [email, setEmail] = useState('');
   const [company, setCompany] = useState('');
   const [phone, setPhone] = useState('');
-  const [message, setMessage] = useState(lastQuestion ? `User question: ${lastQuestion}` : '');
+  const [message, setMessage] = useState('');
   const [captcha, setCaptcha] = useState('');
   const [captchaInput, setCaptchaInput] = useState('');
   const [submitting, setSubmitting] = useState(false);
