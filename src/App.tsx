@@ -68,6 +68,8 @@ interface Message {
   response?: BotResponse;
   query?: string; // Store the original user question for bot messages
   errorKind?: ErrorKind;
+  kind?: 'contact_form';
+  lastQuestion?: string;
 }
 
 interface BotResponse {
@@ -118,8 +120,6 @@ function App() {
   const [showMenu, setShowMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const [dailyCount, setDailyCount] = useState<number>(0);
-  const [showLimitForm, setShowLimitForm] = useState<boolean>(false);
-  const [limitPrefill, setLimitPrefill] = useState<string>('');
 
   // Auto-scroll to bottom when new messages are added
   useEffect(() => {
@@ -437,8 +437,8 @@ function App() {
     const current = loadDaily();
     if (current.count >= 10) {
       setCurrentPage('chat');
-      setShowLimitForm(true);
-      setLimitPrefill(messageText);
+      const cf: Message = { id: Date.now(), text: '', isUser: false, timestamp: new Date(), kind: 'contact_form', lastQuestion: messageText };
+      setMessages(prev => [...prev, cf]);
       sendingRef.current = false;
       setIsLoading(false);
       return;
@@ -737,6 +737,8 @@ function App() {
           <div key={message.id}>
             {message.isUser ? (
               <UserMessage text={message.text} />
+            ) : message.kind === 'contact_form' ? (
+              <ContactFormMessage lastQuestion={message.lastQuestion || ''} dailyCount={dailyCount} />
             ) : (
               <BotMessage message={message} onSuggestionClick={handleSuggestionClick} />
             )}
@@ -751,14 +753,6 @@ function App() {
               </div>
             </div>
           </div>
-        )}
-
-        {showLimitForm && (
-          <LimitContactModal
-            prefillMessage={limitPrefill}
-            onClose={() => setShowLimitForm(false)}
-            dailyCount={dailyCount}
-          />
         )}
       </div>
 
@@ -1640,13 +1634,13 @@ const BotMessage: React.FC<{
   );
 };
 
-// Contact form modal shown after daily limit is reached
-const LimitContactModal: React.FC<{ prefillMessage: string; onClose: () => void; dailyCount: number; }> = ({ prefillMessage, onClose, dailyCount }) => {
+// Inline contact form message (appears inside chat)
+const ContactFormMessage: React.FC<{ lastQuestion: string; dailyCount: number; }> = ({ lastQuestion, dailyCount }) => {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [company, setCompany] = useState('');
   const [phone, setPhone] = useState('');
-  const [message, setMessage] = useState(prefillMessage ? `User question: ${prefillMessage}` : '');
+  const [message, setMessage] = useState(lastQuestion ? `User question: ${lastQuestion}` : '');
   const [captcha, setCaptcha] = useState('');
   const [captchaInput, setCaptchaInput] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -1733,7 +1727,6 @@ const LimitContactModal: React.FC<{ prefillMessage: string; onClose: () => void;
       const res = await fetch(hook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setSuccess(true);
-      setTimeout(() => { onClose(); }, 1400);
     } catch (err) {
       console.error('Webhook submit failed', err);
       setError('Submission failed. Please try again.');
@@ -1743,62 +1736,67 @@ const LimitContactModal: React.FC<{ prefillMessage: string; onClose: () => void;
   };
 
   return (
-    <div className="share-modal-overlay" role="dialog" aria-modal="true">
-      <div className="share-card" style={{ maxWidth: 640 }}>
-        <div className="limit-contact-top">
-          <div className="limit-contact-title">Contact us</div>
-          <div className="limit-contact-row">
-            <span>sales@hutechsolutions.com</span>
-            <span>|</span>
-            <span>+91 8867487771</span>
-          </div>
-        </div>
-
-        {success ? (
-          <div className="limit-success">Thanks! We received your details. Our team will reach out within one business day.</div>
-        ) : (
-          <form className="limit-form" onSubmit={handleSubmit}>
-            <div className="limit-form-grid">
-              <div>
-                <label className="limit-label">Full name*</label>
-                <input className="limit-input" value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Your name" />
-              </div>
-              <div>
-                <label className="limit-label">Email*</label>
-                <input className="limit-input" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" />
-              </div>
-              <div>
-                <label className="limit-label">Company</label>
-                <input className="limit-input" value={company} onChange={e => setCompany(e.target.value)} placeholder="Company name" />
-              </div>
-              <div>
-                <label className="limit-label">Phone*</label>
-                <input className="limit-input" value={phone} onChange={e => setPhone(e.target.value)} placeholder="Phone number" />
-              </div>
-            </div>
-
+    <div className="flex items-start justify-center">
+      <div className="max-w-3xl w-full">
+        <div className="p-4 rounded-xl prose text-gray-800">
+          <div className="limit-contact-head">
             <div>
-              <label className="limit-label">Message</label>
-              <textarea className="limit-textarea" rows={4} value={message} onChange={e => setMessage(e.target.value)} placeholder="How can we help?" />
+              <div className="limit-contact-title">Contact us</div>
+              <div style={{ color: '#6b7280', fontSize: '0.875rem' }}>We typically respond within one business day.</div>
             </div>
+            <div className="limit-contact-info">
+              <span>sales@hutechsolutions.com</span>
+              <span>|</span>
+              <span>+91 8867487771</span>
+            </div>
+          </div>
+          <hr />
 
-            <div className="limit-captcha-row">
-              <label className="limit-label">Enter the code below</label>
-              <div className="captcha-row-inline">
-                <button type="button" className="captcha-refresh" onClick={refreshCaptcha} aria-label="Refresh captcha">↻</button>
-                <canvas ref={canvasRef} className="captcha-canvas" width={120} height={36} />
-                <input className="limit-input small" value={captchaInput} onChange={e => setCaptchaInput(e.target.value)} placeholder="Enter code" />
+          {success ? (
+            <div className="limit-success">Thanks! We received your details. Our team will reach out within one business day.</div>
+          ) : (
+            <form className="limit-form" onSubmit={handleSubmit}>
+              <div className="limit-form-grid">
+                <div>
+                  <label className="limit-label">Full name*</label>
+                  <input className="limit-input" value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Your name" />
+                </div>
+                <div>
+                  <label className="limit-label">Email*</label>
+                  <input className="limit-input" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" />
+                </div>
+                <div>
+                  <label className="limit-label">Company</label>
+                  <input className="limit-input" value={company} onChange={e => setCompany(e.target.value)} placeholder="Company name" />
+                </div>
+                <div>
+                  <label className="limit-label">Phone*</label>
+                  <input className="limit-input" value={phone} onChange={e => setPhone(e.target.value)} placeholder="Phone number" />
+                </div>
               </div>
-            </div>
 
-            {error && <div className="limit-error">{error}</div>}
+              <div>
+                <label className="limit-label">Message</label>
+                <textarea className="limit-textarea" rows={4} value={message} onChange={e => setMessage(e.target.value)} placeholder="How can we help?" />
+              </div>
 
-            <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
-              <button type="button" className="limit-submit" onClick={onClose} disabled={submitting}>Close</button>
-              <button type="submit" className="limit-submit" disabled={submitting}>{submitting ? 'Submitting…' : 'Submit'}</button>
-            </div>
-          </form>
-        )}
+              <div className="limit-captcha-row">
+                <label className="limit-label">Enter the code below</label>
+                <div className="captcha-row-inline">
+                  <button type="button" className="captcha-refresh" onClick={refreshCaptcha} aria-label="Refresh captcha">↻</button>
+                  <canvas ref={canvasRef} className="captcha-canvas" width={120} height={36} />
+                  <input className="limit-input small" value={captchaInput} onChange={e => setCaptchaInput(e.target.value)} placeholder="Enter code" />
+                </div>
+              </div>
+
+              {error && <div className="limit-error">{error}</div>}
+
+              <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
+                <button type="submit" className="limit-submit" disabled={submitting}>{submitting ? 'Submitting…' : 'Submit'}</button>
+              </div>
+            </form>
+          )}
+        </div>
       </div>
     </div>
   );
