@@ -1704,8 +1704,10 @@ const ContactFormMessage: React.FC<{ lastQuestion: string; dailyCount: number; }
       setError('Please fill in required fields.');
       return;
     }
-    const emailOk = /.+@.+\..+/.test(email);
+    const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
     if (!emailOk) { setError('Please enter a valid email address.'); return; }
+    const phoneDigits = phone.replace(/\D/g, '');
+    if (!/^\d{10}$/.test(phoneDigits)) { setError('Please enter a valid 10-digit mobile number.'); return; }
     if (captchaInput.trim() !== captcha) { setError('Captcha does not match.'); return; }
 
     const hook = resolveWebhook();
@@ -1717,7 +1719,7 @@ const ContactFormMessage: React.FC<{ lastQuestion: string; dailyCount: number; }
         full_name: fullName,
         email,
         company,
-        phone,
+        phone: phone.replace(/\D/g, ''),
         message,
         last_question: lastQuestion || null,
         total_questions_today: dailyCount,
@@ -1763,7 +1765,7 @@ const ContactFormMessage: React.FC<{ lastQuestion: string; dailyCount: number; }
                 </div>
                 <div>
                   <label className="limit-label">Email*</label>
-                  <input className="limit-input" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" />
+                  <input className="limit-input" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" required pattern="[^\s@]+@[^\s@]+\.[^\s@]+" aria-invalid={email ? (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) : false} />
                 </div>
                 <div>
                   <label className="limit-label">Company</label>
@@ -1771,7 +1773,7 @@ const ContactFormMessage: React.FC<{ lastQuestion: string; dailyCount: number; }
                 </div>
                 <div>
                   <label className="limit-label">Phone*</label>
-                  <input className="limit-input" value={phone} onChange={e => setPhone(e.target.value)} placeholder="Phone number" />
+                  <input className="limit-input" type="tel" inputMode="numeric" value={phone} onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="Phone number" maxLength={10} pattern="[0-9]{10}" required aria-invalid={phone ? (phone.replace(/\D/g, '').length !== 10) : false} />
                 </div>
               </div>
 
